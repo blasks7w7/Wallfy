@@ -1,6 +1,6 @@
 # Wallfy
 
-A custom music player.
+**Español** · [English](README.en.md)
 
 Reproductor local de música para Linux y Windows, escrito en Rust con egui. Reproduce **FLAC, MP3, M4A y Opus** mediante FFmpeg. Interfaz oscura, español e inglés, biblioteca por canciones/álbumes/artistas, playlists, favoritos, recientes, búsqueda, cola, aleatorio, repetición, volumen y letras.
 
