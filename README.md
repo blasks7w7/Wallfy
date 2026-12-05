@@ -1,135 +1,135 @@
 # Wallfy
 
-**Español** · [English](README.en.md)
+**English** · [Español](README.es.md)
 
-Reproductor local de música para Linux y Windows, escrito en Rust con egui. Reproduce **FLAC, MP3, M4A y Opus** mediante FFmpeg. Interfaz oscura, español e inglés, biblioteca por canciones/álbumes/artistas, playlists, favoritos, recientes, búsqueda, cola, aleatorio, repetición, volumen y letras.
+Wallfy is a local music player for Linux and Windows, written in Rust with egui. It plays **FLAC, MP3, M4A, and Opus** through FFmpeg. It includes a dark interface in English and Spanish, track, album, and artist views, playlists, favorites, recently played tracks, search, a playback queue, shuffle, repeat, volume control, and lyrics.
 
-## Ejecutar e instalar
+![Wallfy's song library and playback controls with sample tracks](docs/screenshots/library.png)
 
-### Windows 10 y 11 (x64)
+## Run and install
 
-Extrae el paquete portátil y abre `wallfy.exe`. El paquete incluye FFmpeg y la fuente Noto Sans JP. Mantén las carpetas `ffmpeg` y `fonts` junto al ejecutable. Wallfy guarda su configuración en `%APPDATA%\Wallfy`.
+### Windows 10 and 11 (x64)
 
-Para compilar desde Windows con Rust y una cadena de compilación configurada, ejecuta `cargo build --locked --release`. El programa busca FFmpeg, FFplay y FFprobe en la subcarpeta `ffmpeg` del ejecutable o en el PATH. El script `scripts/package-windows.py` genera el ZIP a partir del ejecutable, una distribución de FFmpeg con carpeta `bin` y una carpeta con `NotoSansJP.ttf` y `OFL.txt`.
+Extract the portable package and open `wallfy.exe`. Keep the included `ffmpeg` and `fonts` folders beside the executable. The package bundles FFmpeg and Noto Sans JP. Wallfy stores its settings in `%APPDATA%\Wallfy`.
+
+To build on Windows with Rust and a configured toolchain, run `cargo build --locked --release`. Wallfy looks for FFmpeg, FFplay, and FFprobe in the `ffmpeg` subfolder beside the executable or on your PATH. The `scripts/package-windows.py` script builds the ZIP from the executable, an FFmpeg distribution with a `bin` folder, and a folder containing `NotoSansJP.ttf` and `OFL.txt`.
 
 ### Linux
 
-En Arch:
+On Arch Linux, install the dependencies and build Wallfy:
 
 ```sh
 sudo pacman -S rust ffmpeg zenity fontconfig noto-fonts noto-fonts-cjk aubio
 cargo run --release
 ```
 
-`aubio` es opcional: permite estimar el BPM. Sin él se pueden usar las etiquetas BPM del archivo o introducir el tempo manualmente. Las fuentes Noto CJK aportan kanji, chino y coreano. La cobertura de otros caracteres depende de las fuentes instaladas; se pueden añadir TTF, OTF o TTC desde Ajustes.
+Aubio is optional and can estimate BPM. You can also use the file's BPM tags or enter the tempo manually. Noto CJK provides coverage for Japanese kanji, Chinese, and Korean. Other scripts depend on your installed fonts. You can add TTF, OTF, or TTC fonts in Settings.
 
-Para instalar el ejecutable, el icono y el acceso del launcher **para tu usuario**:
+To install the executable, icon, and launcher entry for your user account:
 
 ```sh
 ./scripts/install.sh
 ```
 
-El script también funciona desde VSCodium Flatpak: compila y ejecuta las herramientas en el host. No modifica la configuración de Hyprland/Caelestia ni necesita permisos de administrador. El launcher encontrará **Wallfy** a través de su archivo `.desktop`. Los archivos de audio pueden abrirse con Wallfy desde el gestor de archivos.
+The script also works from VSCodium Flatpak by building and running the tools on the host. It needs no administrator permissions and leaves your Hyprland or Caelestia settings alone. The launcher finds Wallfy through its `.desktop` file, which also lets you open audio files with Wallfy from your file manager.
 
 ```sh
-wallfy '/ruta/canción.flac'
-wallfy '/ruta/uno.mp3' '/ruta/dos.opus'
+wallfy '/path/to/song.flac'
+wallfy '/path/to/one.mp3' '/path/to/two.opus'
 wallfy --ajuste
-wallfy --vista artistas
+wallfy --vista artists
 wallfy --help
 ```
 
-Si `~/.local/bin` no está en tu PATH, usa `~/.local/bin/wallfy` o el launcher.
+If `~/.local/bin` is absent from your PATH, use `~/.local/bin/wallfy` or open Wallfy from the launcher.
 
-## Usar la biblioteca
+## Use the library
 
-- El icono de carpeta permite elegir la biblioteca inicial, que se recuerda al cerrar. El escaneo incluye subcarpetas y evita bucles de enlaces simbólicos. Actualizar vuelve a leer los cambios.
-- Arrastra archivos de audio encima de la ventana: se añaden a la sesión, comienza el primero y los demás quedan en la cola. También funciona Ctrl+O.
-- Las opciones de la izquierda son canciones, álbumes, artistas, playlists, favoritos y recientes. Los controles usan iconos y muestran una descripción al mantener el puntero encima.
-- Clic en una canción reproduce; clic derecho abre las acciones de portada, marco, favoritos, créditos, cola y playlists.
-- Cada artista tiene retrato circular, álbumes y canciones. Wallfy busca el retrato automáticamente en Deezer y, si encuentra un perfil relacionado, puede usar Wikimedia Commons. Guarda las fotos en la caché `retratos/` y da prioridad a las imágenes elegidas a mano. «Fuente de la foto» abre el perfil o la ficha de la imagen. Los nombres del panel de reproducción enlazan a estas páginas. Clic derecho permite cambiar el nombre mostrado, sin reescribir las etiquetas del archivo.
-- Se separan créditos con `;`, `feat.`, `ft.`, `featuring`, ` & `, ` / ` y listas de tres o más nombres con comas. Los nombres ambiguos como `AC/DC` y `Tyler, The Creator` se conservan. «Editar artistas» permite corregir cualquier caso usando un nombre por punto y coma.
-- La cola se abre a la derecha. Arrastra sus filas para reordenar, haz doble clic para reproducir una entrada o usa el menú contextual para quitarla o ponerla a continuación.
-- Repetir alterna desactivado, toda la colección y una canción. Aleatorio recorre la selección sin repetir canciones dentro de una vuelta.
-- Los botones de letra y cola alternan el contenido del panel derecho; los controles de reproducción siguen disponibles. No hay botón de detener.
+- Use the folder icon to select your music library. Wallfy remembers the folder, scans subfolders, and skips symbolic link loops. Refresh to pick up changes.
+- Drop audio files onto the window or press **Ctrl+O** to add them to the session. The first track plays immediately and the rest go into the queue.
+- The sidebar opens tracks, albums, artists, playlists, favorites, and recently played tracks. Hover over the icons for descriptions.
+- Click a track to play it. Right-click for cover art, frames, favorites, artist credits, queue, and playlist actions.
+- Each artist page shows a circular portrait, albums, and tracks. Wallfy searches Deezer for portraits and can use Wikimedia Commons when it finds a related profile. It caches photos in `retratos/` and gives priority to images you choose. **Photo source** opens the profile or image page. Artist names in the playback panel open their artist pages. Right-click to change the display name while retaining the file tags.
+- Artist credits split on `;`, `feat.`, `ft.`, `featuring`, ` & `, ` / `, and comma-separated lists of three or more names. Names such as `AC/DC` and `Tyler, The Creator` stay intact. Use **Edit artists** to correct credits by separating names with semicolons.
+- The queue opens in the right panel. Drag rows to reorder them, double-click to play an entry, or open its context menu to remove it or play it next.
+- Repeat cycles through off, the entire collection, and one track. Shuffle plays the selection once per cycle without repeating tracks.
+- The lyrics and queue buttons switch the right panel's contents. The playback controls stay available throughout.
 
-Atajos: **Espacio** reproduce/pausa, **Ctrl+← / Ctrl+→** anterior/siguiente, **Ctrl+O** abre un archivo y **F2** abre Personalizar. En Linux, MPRIS integra las teclas multimedia y el reproductor del escritorio.
+Press **Space** to play or pause, **Ctrl+← / Ctrl+→** to skip backward or forward, **Ctrl+O** to open a file, and **F2** to open Customize. On Linux, MPRIS connects Wallfy to the desktop player and media keys.
 
-## Personalizar y mover
+## Customize the layout
 
-El engranaje abre **Ajustes**, una ventana dentro de Wallfy. **Personalizar** contiene el modo ajuste. Puedes cerrar esta ventana y seguir ajustando; la marca de verificación de la cabecera termina el ajuste. Los cambios se guardan automáticamente.
+The gear icon opens **Settings** inside Wallfy. Open **Customize** to enter editing mode. You can close Settings and keep editing, then select the checkmark in the header to finish. Wallfy saves changes automatically.
 
-### Ordenado
+![Wallfy's customization panel open over the album library with Aero frames](docs/screenshots/customize.png)
 
-Arrastra tarjetas, iconos de navegación y controles dentro de su grupo para reordenarlos. Las celdas mantienen su espacio y no se superponen. Arrastra la cabecera de una sección al borde de otra para acoplarla arriba, abajo o a un lado; soltar en el centro intercambia las secciones. Arrastra las divisiones para cambiar sus proporciones.
+### Ordered
 
-El botón **+** añade una imagen o animación al panel elegido. Arrastra una decoración para cambiar su orden o su panel. Las decoraciones comparten una zona reservada con su propio scroll en cada panel.
+Drag cards, navigation icons, and controls within their groups to reorder them. Each cell keeps its place without overlapping other cells. Drag a panel header to another panel's edge to dock it above, below, or alongside it. Drop it in the center to swap the panels. Drag dividers to resize the panels.
 
-### Libre / absoluto
+Select **+** to add an image or animation to a panel. Drag decorations to reorder them or move them between panels. Each panel has a dedicated, scrollable area for decorations.
 
-Permite posiciones y tamaños individuales dentro de cada sección. Selecciona un elemento y arrastra su esquina inferior derecha para redimensionarlo. Los controles de una fila pueden salir de esa fila. Los elementos pueden superponerse en este modo.
+### Free / absolute
 
-Clic derecho en una cabecera → **Desacoplar panel** crea un panel flotante dentro de Wallfy; se mueve por su cabecera y se redimensiona por la esquina. Puedes volver a acoplarlo arrastrándolo a otra sección. Las decoraciones pueden colocarse en un panel o en el lienzo completo.
+Set individual positions and sizes within each panel. Select an item and drag its bottom-right corner to resize it. Controls can move outside their original rows and overlap other items.
 
-**Restaurar distribución** recupera una disposición accesible y conserva las imágenes. **Restaurar elemento** elimina la personalización del elemento seleccionado. Al volver a Ordenado, las decoraciones del lienzo pasan al panel de decoraciones. Las que ya pertenecen a un panel usan sus filas reservadas.
+Right-click a panel header to undock it into a floating panel inside Wallfy. Drag its header to move it and its corner to resize it. Drag it to another panel to dock it again. Decorations can belong to a panel or sit on the full canvas.
 
-### Portada, marco e iconos
+Restore the layout to return to a usable arrangement and keep your images. Restore an individual item to clear its customization. When you switch back to Ordered, canvas decorations move to the decorations panel. Decorations that already belong to panels use their reserved rows.
 
-Son ajustes independientes:
+### Cover art, frames, and icons
 
-- **Portada / retrato:** imagen de la canción, álbum, artista o playlist.
-- **Marco exterior:** borde y cabecera de la tarjeta, con el título encima de la portada. Puedes elegir borde simple, **Aero / Windows 7** o una imagen/GIF/vídeo.
-- **Icono / imagen:** reemplaza el dibujo de un control.
+- **Cover art or portrait** sets the image for a track, album, artist, or playlist.
+- **Outer frame** sets the border and header around the card, with the title above the cover. Choose a simple border, the **Aero / Windows 7** style, or an image, GIF, or video.
+- **Icon or image** replaces the artwork on a control.
 
-Los marcos multimedia se dividen en ocho piezas alrededor de un centro vacío. Incluso una imagen sin transparencia decora solamente el borde. Los deslizadores Izquierda/Arriba/Derecha/Abajo eligen qué proporción de la imagen original corresponde a cada borde. Puedes ajustar el ancho del marco, aplicarlo a una tarjeta o a toda la biblioteca. Los artistas usan un borde circular.
+Media frames use eight pieces around an empty center, so opaque artwork can also serve as a border. Use the left, top, right, and bottom sliders to set which portion of the source image forms each edge. Adjust the frame width and apply it to one card or the entire library. Artist portraits use circular borders.
 
-Se aceptan **JPG, PNG, WebP, GIF, MP4, WebM, MKV, MOV y M4V**. Las importaciones se copian a la configuración de Wallfy, para que sigan disponibles aunque muevas el original. El audio de los vídeos decorativos no se reproduce.
+Wallfy accepts **JPG, PNG, WebP, GIF, MP4, WebM, MKV, MOV, and M4V**. It copies imported media into its settings directory so you can move the original files. Decorative videos play silently.
 
-### Animaciones, barras y temas
+### Animations, progress bars, and themes
 
-En Ajustes → General puedes elegir:
+Under **Settings → General**, you can choose:
 
-- Español o English.
-- Temas Obsidian, Violet, Ocean, Forest y Aero, o colores propios de fondo, paneles, textos y acento.
-- Barra de progreso en línea tipo Spotify o barras decorativas. Ambas permiten buscar una posición; las barras son una representación visual, no un análisis espectral del audio.
-- Sincronización al BPM y pulsos por vuelta de animación, también ajustables por elemento. Por ejemplo, a 120 BPM y cuatro pulsos por vuelta, un GIF completa una vuelta cada dos segundos. Al pausar se congela la animación sincronizada; al buscar sigue la posición de la canción.
+- English or Spanish.
+- The Obsidian, Violet, Ocean, Forest, or Aero theme, or your own background, panel, text, and accent colors.
+- A straight progress bar or decorative bars. Both let you seek. The decorative bars show a stylized playback indicator.
+- BPM sync and the number of beats in each animation loop. You can also set these per item. At 120 BPM and four beats per loop, for example, a GIF completes a loop every two seconds. A synced animation freezes when playback pauses and follows the track position when you seek.
 
-El BPM se obtiene de una etiqueta, de una estimación de Aubio sobre hasta 90 segundos de audio, o del ajuste manual de la canción. Es una estimación de tempo constante: no crea un mapa de tempo variable. Sin BPM se conserva la duración original del medio. Las animaciones sin sincronización usan su propio reloj.
+Wallfy uses BPM tags, an Aubio estimate from up to 90 seconds of audio, or a tempo you enter manually. The estimate assumes a constant tempo. Animations retain their original duration when BPM is unavailable and use their own clock when sync is off.
 
-Para limitar consumo, las animaciones se muestrean a un máximo de **96 fotogramas, 24 fps y 256 píxeles por lado**, conservando la duración completa del bucle; las imágenes estáticas se reducen a 768 píxeles. La caché de imágenes decodificadas está limitada a 128 MiB y 64 medios. La decodificación se realiza fuera del hilo de la interfaz.
+To limit resource use, Wallfy samples animations at up to **96 frames, 24 fps, and 256 pixels per side** while preserving the full loop duration. Static images are reduced to 768 pixels. The decoded-media cache holds up to 128 MiB and 64 items, and decoding runs on a background thread.
 
-## Letras
+## Lyrics
 
-Al abrir Letra, Wallfy busca primero un `.lrc` o `.txt` junto al audio. Si no existe, consulta [LRCLIB](https://lrclib.net). Las letras con tiempos desplazan el panel hasta la línea actual. Pulsa una línea para saltar a su momento. También se muestran letras sin tiempos y pistas instrumentales.
+When you open Lyrics, Wallfy first looks for an `.lrc` or `.txt` file beside the audio. It looks up lyrics online if it finds no local file. Synchronized lyrics follow the current line, and clicking a line seeks to its timestamp. Wallfy also displays plain lyrics and identifies instrumental tracks. [LRCLIB](https://lrclib.net)
 
-La consulta envía título, artista, álbum y duración, **nunca el audio**. Se realiza al abrir el panel, no durante el escaneo de toda la biblioteca. Los resultados se guardan para uso sin conexión, se respetan las respuestas de espera del servicio y la búsqueda se puede desactivar en Ajustes → Biblioteca. Que haya letra depende de los metadatos y del catálogo de LRCLIB.
+The online lookup sends only the title, artist, album, and duration. It runs when you open the Lyrics panel and caches results for offline use. Wallfy respects the service's retry delays. You can turn online lookup off under **Settings → Library**. Availability depends on the file metadata and the LRCLIB catalog.
 
-## Configuración y código
+## Configuration and source code
 
-Wallfy guarda `interfaz.json` en `${XDG_CONFIG_HOME:-~/.config}/wallfy` en Linux y en `%APPDATA%\Wallfy` en Windows. La misma carpeta contiene los medios importados en `imagenes/`, fuentes añadidas en `fonts/`, portadas extraídas en `caratulas/`, letras en `letras/` y estimaciones de tempo en `tempo-v2.json`. En Linux, la primera apertura lee la configuración anterior de `reproductor` si existe. Guardar usa un archivo temporal y luego lo renombra para proteger el diseño anterior.
+Wallfy stores `interfaz.json` in `${XDG_CONFIG_HOME:-~/.config}/wallfy` on Linux and in `%APPDATA%\Wallfy` on Windows. The settings directory also holds imported media in `imagenes/`, added fonts in `fonts/`, extracted covers in `caratulas/`, lyrics in `letras/`, and tempo estimates in `tempo-v2.json`. On its first run on Linux, Wallfy reads the previous `reproductor` settings if available. It saves to a temporary file before renaming it to protect the existing layout.
 
-Puedes mantener una configuración independiente para experimentar:
+Use a separate settings directory to experiment:
 
 ```sh
-cargo run -- --config-dir /tmp/wallfy-prueba
+cargo run -- --config-dir /tmp/wallfy-test
 ```
 
-La estructura es deliberadamente editable:
-
-| Archivo | Responsabilidad |
+| File | Responsibility |
 | --- | --- |
-| `src/audio.rs` | Procesos de reproducción, pausa, posición, volumen, cola y repetición |
-| `src/library.rs` | Archivos, etiquetas, caché y créditos de artistas |
-| `src/config.rs` | Preferencias JSON y migración |
-| `src/layout.rs` | Árbol de paneles acoplados y reordenación |
-| `src/ui/docking.rs`, `editor.rs` | Arrastre, tamaños y modos de distribución |
-| `src/ui/views.rs`, `cards.rs`, `player.rs` | Biblioteca, tarjetas, reproducción, cola y letra |
-| `src/ui/settings.rs`, `icons.rs` | Personalizar, temas, idioma e iconos vectoriales |
-| `src/ui/art.rs` | Caché multimedia, animación y bordes con centro vacío |
-| `src/analysis.rs`, `lyrics.rs` | Tempo y letras |
-| `src/fonts.rs`, `desktop.rs` | Fuentes y MPRIS |
+| `src/audio.rs` | Playback processes, pause, position, volume, queue, and repeat |
+| `src/library.rs` | Files, tags, cache, and artist credits |
+| `src/config.rs` | JSON settings and migration |
+| `src/layout.rs` | Docked panels and reordering |
+| `src/ui/docking.rs`, `editor.rs` | Dragging, resizing, and layout modes |
+| `src/ui/views.rs`, `cards.rs`, `player.rs` | Library, cards, playback, queue, and lyrics |
+| `src/ui/settings.rs`, `icons.rs` | Customization, themes, language, and vector icons |
+| `src/ui/art.rs` | Media cache, animation, and frames with empty centers |
+| `src/analysis.rs`, `lyrics.rs` | Tempo and lyrics |
+| `src/fonts.rs`, `desktop.rs` | Fonts and MPRIS |
 
-Validación:
+Run the project's checks and build a release:
 
 ```sh
 cargo fmt --check
@@ -138,32 +138,30 @@ cargo clippy --all-targets -- -D warnings
 cargo build --release
 ```
 
-Las pruebas de integración necesitan FFmpeg/ffplay y Aubio. La reproducción de prueba usa un dispositivo de audio ficticio. Las pruebas de letras no requieren acceso a internet. Para capturar la interfaz en una sesión gráfica sin registrar MPRIS:
+Integration tests require FFmpeg, FFplay, and Aubio. Playback tests use a dummy audio device. Lyrics tests run offline. To capture the interface in a graphical session without registering MPRIS, run:
 
 ```sh
-wallfy --config-dir /tmp/wallfy-prueba --screenshot /tmp/wallfy.png
+wallfy --config-dir /tmp/wallfy-test --screenshot /tmp/wallfy.png
 ```
 
-## Referencias
+## References
 
-Se revisó el código de [Jeffser/Nocturne](https://github.com/Jeffser/Nocturne) en el commit `36363fbeb7770159cac15aed7f2a1f60f14cf78b`: [página de artista](https://github.com/Jeffser/Nocturne/blob/36363fbeb7770159cac15aed7f2a1f60f14cf78b/src/widgets/artist/page.py), [cola](https://github.com/Jeffser/Nocturne/blob/36363fbeb7770159cac15aed7f2a1f60f14cf78b/src/widgets/playing/queue_page.py) y [tratamiento de letras](https://github.com/Jeffser/Nocturne/blob/36363fbeb7770159cac15aed7f2a1f60f14cf78b/src/widgets/lyrics/helpers.py). Se tomaron como referencia las funciones y la navegación; esta implementación en Rust es propia y no copia su código.
+Nocturne's artist page, queue, and lyrics informed Wallfy's navigation and feature design. Wallfy is an independent implementation in Rust. [Jeffser/Nocturne](https://github.com/Jeffser/Nocturne) · [Artist page](https://github.com/Jeffser/Nocturne/blob/36363fbeb7770159cac15aed7f2a1f60f14cf78b/src/widgets/artist/page.py) · [Queue](https://github.com/Jeffser/Nocturne/blob/36363fbeb7770159cac15aed7f2a1f60f14cf78b/src/widgets/playing/queue_page.py) · [Lyrics](https://github.com/Jeffser/Nocturne/blob/36363fbeb7770159cac15aed7f2a1f60f14cf78b/src/widgets/lyrics/helpers.py)
 
-Wallfy reproduce tu biblioteca local. No se conecta a cuentas de Spotify ni ofrece su catálogo de streaming.
+### More customization and lyrics controls
 
-### Ajustes de personalización y letras
+Under **Settings → General**, choose a scale of 70, 80, 90, 100, or 120%. In **Customize**, you can edit interface labels, change card titles and subtitles, resize the selected item, and save multiple layout profiles. In Ordered mode, items resize within the panel space and you can drag decorations between panels. In Free mode, press **Delete** to hide an item and use **Customize** to bring it back. **Delete** removes decorations in either mode. **Ctrl+Z** undoes layout changes during the session.
 
-Ajustes → General permite elegir la escala del 70, 80, 90, 100 o 120 %. En Personalizar puedes cambiar los textos de la interfaz, editar el título o subtítulo de una tarjeta, ajustar el tamaño del elemento seleccionado y guardar varios perfiles de diseño. En Ordenado, los tamaños se ajustan al espacio del panel y las decoraciones se pueden arrastrar entre paneles. En Libre, puedes ocultar elementos con Supr y recuperarlos en Personalizar. Supr borra decoraciones en ambos modos. Ctrl+Z deshace cambios de diseño durante la sesión.
+In Lyrics, **Paste LRCLIB link** attaches a track page or API link to the current song. **Rōmaji** displays an automatic reading of Japanese and lets you search in that form. Some kanji can have multiple readings. Under **General**, **Tap tempo** estimates BPM from at least four taps. Use **½×** and **2×** to correct a half-time or double-time estimate.
 
-En Letra, «Pegar enlace de LRCLIB» vincula una página de pista o un enlace de la API a la canción actual. El scroll sigue las letras que tienen marcas de tiempo. Rōmaji muestra una lectura automática del japonés y permite buscar por esa escritura. Puede elegir una lectura distinta para algunos kanji. En General, «Marcar pulso» estima el tempo a partir de cuatro o más pulsaciones. Los botones ½× y 2× corrigen estimaciones a mitad o doble velocidad.
-
-Para generar el archivo que se puede copiar a un USB después de compilar:
+After building Wallfy on Linux, run this command to create an archive you can copy to a USB drive:
 
 ```sh
 ./scripts/package-linux.sh
 ```
 
-El paquete incluye las instrucciones y requisitos de ejecución del equipo de destino.
+The archive includes instructions and the requirements for the destination computer.
 
-## Licencia
+## License
 
-El código de Wallfy se distribuye bajo la [licencia MIT](LICENSE). Las dependencias, FFmpeg y Noto Sans JP conservan sus propias licencias.
+Wallfy's source code is available under the [MIT License](LICENSE). Dependencies, FFmpeg, and Noto Sans JP retain their own licenses.
