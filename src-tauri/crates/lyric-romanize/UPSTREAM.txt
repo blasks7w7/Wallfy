@@ -1,0 +1,2 @@
+Vendored from https://github.com/LyssnaHQ/lyssna-lyrics/tree/554b44d98f6b409c76e2422b39e938b743f63521/crates/lyric-romanize (AGPL-3.0).
+Changes: builds as an rlib for the native app; the WebAssembly entry points only compile for wasm32.

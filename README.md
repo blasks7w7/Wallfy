@@ -2,166 +2,96 @@
 
 **English** · [Español](README.es.md)
 
-Wallfy is a local music player for Linux and Windows, written in Rust with egui. It plays **FLAC, MP3, M4A, and Opus** through FFmpeg. It includes a dark interface in English and Spanish, track, album, and artist views, playlists, favorites, recently played tracks, search, a playback queue, shuffle, repeat, volume control, and lyrics.
+Wallfy is a local music player for Linux and Windows. Version 2 is a full rewrite: a Rust core (library, audio, lyrics, artwork) with a web interface on [Tauri](https://tauri.app). It plays **FLAC, MP3, M4A/AAC, Opus, OGG and WAV** from your own folders, shows synced lyrics with word-by-word animation, and can be restyled with community themes.
 
-![Wallfy's song library and playback controls with sample tracks](docs/screenshots/library.png)
+> Looking for Wallfy 1 (egui)? It stays available under the [`v0.3.0` tag and release](https://github.com/blasks7w7/Wallfy/releases/tag/v0.3.0).
 
-## Run and install
+## What's in Wallfy 2
+
+- **Library**: home page, songs, albums, artists, playlists, liked songs and recently played. Search ignores accents. Artist portraits and missing album covers can be fetched online.
+- **Playback**: in-process decoding (no FFmpeg needed), gapless transitions, seeking and volume changes without interruptions, queue with drag-and-drop, shuffle without repeats within a cycle, repeat all or one.
+- **Synced lyrics** from several providers, best timing first: your own `.ttml`/`.lrc`/`.txt` files and embedded tags, then [lrc.red](https://lrc.red) (word-synced), [LRCLIB](https://lrclib.net) and NetEase Cloud Music. Word-by-word fill, glow on long notes, duets and background vocals, timing offsets per song, romanization (Japanese, Chinese, Korean, Cyrillic, Greek) and optional translation.
+- **Edit anything** without touching your files: titles, artists, album, year, track number and covers of songs, albums, artists and playlists.
+- **Customize mode** (F2): move, resize, hide or re-icon any element, rename any text, add images and GIFs that loop in time with the song's BPM. Ctrl+Z undoes every change.
+- **Themes** in [Spicetify](https://spicetify.app) format (`color.ini`, `user.css`, `theme.js`). Wallfy uses Spotify's class names and color variables, so many Spicetify themes restyle it directly. Install from a GitHub link or a folder; a theme's code only runs after you allow it.
+- **Visualizer** on the real audio spectrum, a now-playing panel, listening stats (time listened, top songs, artists and albums, history), media keys and desktop media controls, single instance, English and Spanish.
+
+## Install
 
 ### Windows 10 and 11 (x64)
 
-Extract the portable package and open `wallfy.exe`. Keep the included `ffmpeg` and `fonts` folders beside the executable. The package bundles FFmpeg and Noto Sans JP. Wallfy stores its settings in `%APPDATA%\Wallfy`.
+Download `Wallfy-…-windows-x64.zip` from [Releases](https://github.com/blasks7w7/Wallfy/releases), extract it and run `Wallfy.exe`. Releases also include an installer (`.exe` / `.msi`) when available. Wallfy needs the Microsoft Edge WebView2 Runtime, which up-to-date Windows 10 and Windows 11 already include. Settings are stored in `%APPDATA%\Wallfy`.
 
-To build on Windows with Rust and a configured toolchain, run `cargo build --locked --release`. Wallfy looks for FFmpeg, FFplay, and FFprobe in the `ffmpeg` subfolder beside the executable or on your PATH. The `scripts/package-windows.py` script builds the ZIP from the executable, an FFmpeg distribution with a `bin` folder, and a folder containing `NotoSansJP.ttf` and `OFL.txt`.
+### Linux (x86_64)
 
-### Linux
-
-On Arch Linux, install the dependencies and build Wallfy:
+Download `Wallfy-…-linux-x86_64.tar.gz`, extract it and run `./install.sh` to add Wallfy to your launcher (no root needed). It requires WebKitGTK 4.1:
 
 ```sh
-sudo pacman -S rust ffmpeg zenity fontconfig noto-fonts noto-fonts-cjk aubio
-cargo run --release
+sudo pacman -S webkit2gtk-4.1          # Arch
+sudo apt install libwebkit2gtk-4.1-0   # Debian / Ubuntu
 ```
 
-Aubio is optional and can estimate BPM. You can also use the file's BPM tags or enter the tempo manually. Noto CJK provides coverage for Japanese kanji, Chinese, and Korean. Other scripts depend on your installed fonts. You can add TTF, OTF, or TTC fonts in Settings.
-
-To install the executable, icon, and launcher entry for your user account:
+Settings are stored in `~/.config/wallfy`. On first launch, Wallfy 2 imports your Wallfy 1 folder, volume, liked songs, recent tracks, playlists and artist names without modifying Wallfy 1's files.
 
 ```sh
-./scripts/install.sh
+wallfy '/path/to/song.flac' '/path/to/other.opus'   # open files (reuses the running window)
+wallfy --install-theme https://github.com/user/theme
 ```
 
-The script also works from VSCodium Flatpak by building and running the tools on the host. It needs no administrator permissions and leaves your Hyprland or Caelestia settings alone. The launcher finds Wallfy through its `.desktop` file, which also lets you open audio files with Wallfy from your file manager.
+## Build from source
+
+Requirements: Rust (stable), Node.js with npm, CMake, and on Linux WebKitGTK 4.1 development files.
 
 ```sh
-wallfy '/path/to/song.flac'
-wallfy '/path/to/one.mp3' '/path/to/two.opus'
-wallfy --ajuste
-wallfy --vista artists
-wallfy --help
+npm ci
+npx tauri dev                    # development
+npx tauri build                  # installers for the current system
+./scripts/package-linux.sh       # release archive for Linux
+./scripts/package-windows.sh     # cross-compile the Windows ZIP from Linux (MinGW)
 ```
 
-If `~/.local/bin` is absent from your PATH, use `~/.local/bin/wallfy` or open Wallfy from the launcher.
-
-## Use the library
-
-- Use the folder icon to select your music library. Wallfy remembers the folder, scans subfolders, and skips symbolic link loops. Refresh to pick up changes.
-- Drop audio files onto the window or press **Ctrl+O** to add them to the session. The first track plays immediately and the rest go into the queue.
-- The sidebar opens tracks, albums, artists, playlists, favorites, and recently played tracks. Hover over the icons for descriptions.
-- Click a track to play it. Right-click for cover art, frames, favorites, artist credits, queue, and playlist actions.
-- Each artist page shows a circular portrait, albums, and tracks. Wallfy searches Deezer for portraits and can use Wikimedia Commons when it finds a related profile. It caches photos in `retratos/` and gives priority to images you choose. **Photo source** opens the profile or image page. Artist names in the playback panel open their artist pages. Right-click to change the display name while retaining the file tags.
-- Artist credits split on `;`, `feat.`, `ft.`, `featuring`, ` & `, ` / `, and comma-separated lists of three or more names. Names such as `AC/DC` and `Tyler, The Creator` stay intact. Use **Edit artists** to correct credits by separating names with semicolons.
-- The queue opens in the right panel. Drag rows to reorder them, double-click to play an entry, or open its context menu to remove it or play it next.
-- Repeat cycles through off, the entire collection, and one track. Shuffle plays the selection once per cycle without repeating tracks.
-- The lyrics and queue buttons switch the right panel's contents. The playback controls stay available throughout.
-
-Press **Space** to play or pause, **Ctrl+← / Ctrl+→** to skip backward or forward, **Ctrl+O** to open a file, and **F2** to open Customize. On Linux, MPRIS connects Wallfy to the desktop player and media keys.
-
-## Customize the layout
-
-The gear icon opens **Settings** inside Wallfy. Open **Customize** to enter editing mode. You can close Settings and keep editing, then select the checkmark in the header to finish. Wallfy saves changes automatically.
-
-![Wallfy's customization panel open over the album library with Aero frames](docs/screenshots/customize.png)
-
-### Ordered
-
-Drag cards, navigation icons, and controls within their groups to reorder them. Each cell keeps its place without overlapping other cells. Drag a panel header to another panel's edge to dock it above, below, or alongside it. Drop it in the center to swap the panels. Drag dividers to resize the panels.
-
-Select **+** to add an image or animation to a panel. Drag decorations to reorder them or move them between panels. Each panel has a dedicated, scrollable area for decorations.
-
-### Free / absolute
-
-Set individual positions and sizes within each panel. Select an item and drag its bottom-right corner to resize it. Controls can move outside their original rows and overlap other items.
-
-Right-click a panel header to undock it into a floating panel inside Wallfy. Drag its header to move it and its corner to resize it. Drag it to another panel to dock it again. Decorations can belong to a panel or sit on the full canvas.
-
-Restore the layout to return to a usable arrangement and keep your images. Restore an individual item to clear its customization. When you switch back to Ordered, canvas decorations move to the decorations panel. Decorations that already belong to panels use their reserved rows.
-
-### Cover art, frames, and icons
-
-- **Cover art or portrait** sets the image for a track, album, artist, or playlist.
-- **Outer frame** sets the border and header around the card, with the title above the cover. Choose a simple border, the **Aero / Windows 7** style, or an image, GIF, or video.
-- **Icon or image** replaces the artwork on a control.
-
-Media frames use eight pieces around an empty center, so opaque artwork can also serve as a border. Use the left, top, right, and bottom sliders to set which portion of the source image forms each edge. Adjust the frame width and apply it to one card or the entire library. Artist portraits use circular borders.
-
-Wallfy accepts **JPG, PNG, WebP, GIF, MP4, WebM, MKV, MOV, and M4V**. It copies imported media into its settings directory so you can move the original files. Decorative videos play silently.
-
-### Animations, progress bars, and themes
-
-Under **Settings → General**, you can choose:
-
-- English or Spanish.
-- The Obsidian, Violet, Ocean, Forest, or Aero theme, or your own background, panel, text, and accent colors.
-- A straight progress bar or decorative bars. Both let you seek. The decorative bars show a stylized playback indicator.
-- BPM sync and the number of beats in each animation loop. You can also set these per item. At 120 BPM and four beats per loop, for example, a GIF completes a loop every two seconds. A synced animation freezes when playback pauses and follows the track position when you seek.
-
-Wallfy uses BPM tags, an Aubio estimate from up to 90 seconds of audio, or a tempo you enter manually. The estimate assumes a constant tempo. Animations retain their original duration when BPM is unavailable and use their own clock when sync is off.
-
-To limit resource use, Wallfy samples animations at up to **96 frames, 24 fps, and 256 pixels per side** while preserving the full loop duration. Static images are reduced to 768 pixels. The decoded-media cache holds up to 128 MiB and 64 items, and decoding runs on a background thread.
-
-## Lyrics
-
-When you open Lyrics, Wallfy first looks for an `.lrc` or `.txt` file beside the audio. It looks up lyrics online if it finds no local file. Synchronized lyrics follow the current line, and clicking a line seeks to its timestamp. Wallfy also displays plain lyrics and identifies instrumental tracks. [LRCLIB](https://lrclib.net)
-
-The online lookup sends only the title, artist, album, and duration. It runs when you open the Lyrics panel and caches results for offline use. Wallfy respects the service's retry delays. You can turn online lookup off under **Settings → Library**. Availability depends on the file metadata and the LRCLIB catalog.
-
-## Configuration and source code
-
-Wallfy stores `interfaz.json` in `${XDG_CONFIG_HOME:-~/.config}/wallfy` on Linux and in `%APPDATA%\Wallfy` on Windows. The settings directory also holds imported media in `imagenes/`, added fonts in `fonts/`, extracted covers in `caratulas/`, lyrics in `letras/`, and tempo estimates in `tempo-v2.json`. On its first run on Linux, Wallfy reads the previous `reproductor` settings if available. It saves to a temporary file before renaming it to protect the existing layout.
-
-Use a separate settings directory to experiment:
+Tests:
 
 ```sh
-cargo run -- --config-dir /tmp/wallfy-test
+cd src-tauri
+cargo test                                   # core: queue, tags, lyrics parsing, themes, tempo, stats…
+cargo test --test engine -- --ignored        # real audio device (volume 0, needs ffmpeg)
+cargo test --test online -- --ignored        # live lyric and artwork providers
 ```
 
-| File | Responsibility |
+Pushing a `v*` tag builds Windows and Linux installers with GitHub Actions and attaches them to a draft release.
+
+## Privacy
+
+Wallfy plays local files and never uploads audio. Online features send only what they need and can be turned off in Settings:
+
+| Feature | Sends | To |
+| --- | --- | --- |
+| Lyrics | title, artist, album, length or ISRC | lrc.red, LRCLIB, NetEase; MusicBrainz and Deezer to find an ISRC |
+| Translation (off by default) | lyric text | Google Translate |
+| Portraits and covers | artist and album names | Deezer, iTunes Search |
+| Themes | — (downloads from the link you enter) | GitHub |
+
+Results are cached on your computer. Listening stats never leave it.
+
+## Project layout
+
+| Path | Purpose |
 | --- | --- |
-| `src/audio.rs` | Playback processes, pause, position, volume, queue, and repeat |
-| `src/library.rs` | Files, tags, cache, and artist credits |
-| `src/config.rs` | JSON settings and migration |
-| `src/layout.rs` | Docked panels and reordering |
-| `src/ui/docking.rs`, `editor.rs` | Dragging, resizing, and layout modes |
-| `src/ui/views.rs`, `cards.rs`, `player.rs` | Library, cards, playback, queue, and lyrics |
-| `src/ui/settings.rs`, `icons.rs` | Customization, themes, language, and vector icons |
-| `src/ui/art.rs` | Media cache, animation, and frames with empty centers |
-| `src/analysis.rs`, `lyrics.rs` | Tempo and lyrics |
-| `src/fonts.rs`, `desktop.rs` | Fonts and MPRIS |
+| `src-tauri/src/player.rs`, `queue.rs` | Audio engine and play order |
+| `src-tauri/src/library.rs`, `covers.rs`, `art.rs` | Library, tags, artwork |
+| `src-tauri/src/lyrics.rs`, `lyric_tools.rs` | Lyric providers, LRC/TTML parsing, romanization, translation |
+| `src-tauri/src/themes.rs`, `tempo.rs`, `spectrum.rs`, `stats.rs`, `media.rs` | Themes, BPM, visualizer, stats, media keys |
+| `src-tauri/crates/lyric-romanize` | Romanization from lyssna-lyrics |
+| `src/` | Interface (Preact + TypeScript) |
 
-Run the project's checks and build a release:
+## Credits and license
 
-```sh
-cargo fmt --check
-cargo test
-cargo clippy --all-targets -- -D warnings
-cargo build --release
-```
+Wallfy 2 is licensed under the [GNU AGPL-3.0-or-later](LICENSE). Wallfy 1 (up to v0.3.0) remains under the MIT license.
 
-Integration tests require FFmpeg, FFplay, and Aubio. Playback tests use a dummy audio device. Lyrics tests run offline. To capture the interface in a graphical session without registering MPRIS, run:
+- Lyrics timing model, animations and romanization are adapted from [lyssna-lyrics](https://github.com/LyssnaHQ/lyssna-lyrics) (AGPL-3.0), itself based on [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics).
+- Theme format and color keys follow [Spicetify](https://github.com/spicetify/cli).
+- The visualizer's physics-based bars are inspired by [wave-visualizer](https://github.com/alonsocarballar/wave-visualizer); Wallfy's implementation is its own.
+- Lyrics: lrc.red, LRCLIB, NetEase Cloud Music. Artwork: Deezer, iTunes Search. Metadata: MusicBrainz.
 
-```sh
-wallfy --config-dir /tmp/wallfy-test --screenshot /tmp/wallfy.png
-```
-
-## References
-
-Nocturne's artist page, queue, and lyrics informed Wallfy's navigation and feature design. Wallfy is an independent implementation in Rust. [Jeffser/Nocturne](https://github.com/Jeffser/Nocturne) · [Artist page](https://github.com/Jeffser/Nocturne/blob/36363fbeb7770159cac15aed7f2a1f60f14cf78b/src/widgets/artist/page.py) · [Queue](https://github.com/Jeffser/Nocturne/blob/36363fbeb7770159cac15aed7f2a1f60f14cf78b/src/widgets/playing/queue_page.py) · [Lyrics](https://github.com/Jeffser/Nocturne/blob/36363fbeb7770159cac15aed7f2a1f60f14cf78b/src/widgets/lyrics/helpers.py)
-
-### More customization and lyrics controls
-
-Under **Settings → General**, choose a scale of 70, 80, 90, 100, or 120%. In **Customize**, you can edit interface labels, change card titles and subtitles, resize the selected item, and save multiple layout profiles. In Ordered mode, items resize within the panel space and you can drag decorations between panels. In Free mode, press **Delete** to hide an item and use **Customize** to bring it back. **Delete** removes decorations in either mode. **Ctrl+Z** undoes layout changes during the session.
-
-In Lyrics, **Paste LRCLIB link** attaches a track page or API link to the current song. **Rōmaji** displays an automatic reading of Japanese and lets you search in that form. Some kanji can have multiple readings. Under **General**, **Tap tempo** estimates BPM from at least four taps. Use **½×** and **2×** to correct a half-time or double-time estimate.
-
-After building Wallfy on Linux, run this command to create an archive you can copy to a USB drive:
-
-```sh
-./scripts/package-linux.sh
-```
-
-The archive includes instructions and the requirements for the destination computer.
-
-## License
-
-Wallfy's source code is available under the [MIT License](LICENSE). Dependencies, FFmpeg, and Noto Sans JP retain their own licenses.
+Wallfy is not affiliated with Spotify, Apple, Deezer or any lyrics provider.
