@@ -750,6 +750,13 @@ fn theme_trust(state: State<'_, App>, name: String, hash: Option<String>) -> Con
     })
 }
 
+struct CoverJob {
+    app: tauri::AppHandle,
+    route: String,
+    size: u32,
+    responder: tauri::UriSchemeResponder,
+}
+
 fn respond(responder: tauri::UriSchemeResponder, body: Option<(Vec<u8>, &str)>) {
     let response = match body {
         Some((bytes, mime)) => tauri::http::Response::builder()
@@ -861,17 +868,32 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol("cover", |context, request, responder| {
             let app = context.app_handle().clone();
-            std::thread::spawn(move || {
-                let size = request
-                    .uri()
-                    .query()
-                    .and_then(|q| q.split('&').find_map(|p| p.strip_prefix("s=")))
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or(300);
-                let route = urlencoding_decode(request.uri().path());
-                let found = covers::resolve(&app, &route, size);
-                respond(responder, found.map(|r| (r.bytes, r.mime)));
+            // A few fixed workers: a grid of a thousand albums must not start a thousand threads.
+            static POOL: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<CoverJob>>> = std::sync::OnceLock::new();
+            let pool = POOL.get_or_init(|| {
+                let (tx, rx) = std::sync::mpsc::channel::<CoverJob>();
+                let rx = Arc::new(Mutex::new(rx));
+                for _ in 0..6 {
+                    let rx = rx.clone();
+                    std::thread::spawn(move || loop {
+                        let job = match rx.lock().unwrap().recv() {
+                            Ok(job) => job,
+                            Err(_) => break,
+                        };
+                        let found = covers::resolve(&job.app, &job.route, job.size);
+                        respond(job.responder, found.map(|r| (r.bytes, r.mime)));
+                    });
+                }
+                Mutex::new(tx)
             });
+            let size = request
+                .uri()
+                .query()
+                .and_then(|q| q.split('&').find_map(|p| p.strip_prefix("s=")))
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(300);
+            let route = urlencoding_decode(request.uri().path());
+            let _ = pool.lock().unwrap().send(CoverJob { app, route, size, responder });
         })
         .register_asynchronous_uri_scheme_protocol("theme", |context, request, responder| {
             let dir = context.app_handle().state::<App>().dir.clone();

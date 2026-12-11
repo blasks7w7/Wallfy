@@ -45,10 +45,37 @@ pub struct Response {
     pub file: Option<PathBuf>,
 }
 
+fn cache_path(dir: &Path, route: &str, version: &str, size: u32) -> PathBuf {
+    dir.join("caratulas-v3").join(format!("{:016x}-{size}.jpg", art::fnv(&format!("{route}|{version}"))))
+}
+
+/// The same version string `resolve` uses, computed without reading any file.
+fn version_of(app: &tauri::AppHandle, kind: &str, key: &str) -> Option<String> {
+    let state = app.state::<App>();
+    let core = state.core.lock().unwrap();
+    let config = &core.config;
+    let custom = |k: String| config.overrides.get(&k).and_then(|o| o.cover.as_ref()).map(|p| p.display().to_string()).unwrap_or_default();
+    Some(match kind {
+        "t" => custom(format!("track:{key}")),
+        "al" => custom(format!("album:{}", unhex(key)?)),
+        "ar" => format!("{}{}", custom(format!("artist:{}", unhex(key)?)), config.online_art),
+        "pl" => config.playlists.get(key.parse::<usize>().ok()?)?.cover.as_ref().map(|p| p.display().to_string()).unwrap_or_default(),
+        _ => return None,
+    })
+}
+
 pub fn resolve(app: &tauri::AppHandle, route: &str, size: u32) -> Option<Response> {
     let state = app.state::<App>();
     let (kind, key) = route.trim_start_matches('/').split_once('/')?;
     let size = size.clamp(32, 1200);
+    // Already-made thumbnails are served without reading tags or decoding images.
+    // (Animated/SVG custom covers are not cached, so they still go through below.)
+    if let Some(version) = version_of(app, kind, key) {
+        let cached = cache_path(&state.dir, route, &version, size);
+        if let Ok(bytes) = std::fs::read(&cached) {
+            return Some(Response { bytes, mime: "image/jpeg", file: Some(cached) });
+        }
+    }
     let (source, version) = {
         let core = state.core.lock().unwrap();
         let config = &core.config;
@@ -70,13 +97,20 @@ pub fn resolve(app: &tauri::AppHandle, route: &str, size: u32) -> Option<Respons
                 let (album, artist) = name.split_once('\u{0}')?;
                 let custom = override_cover(&format!("album:{name}"));
                 let version = custom.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+                // Compare without copying: only edited tracks need their effective details.
                 let track = core
                     .tracks
                     .iter()
                     .filter(|t| t.cover)
-                    .map(|t| library::effective(t, config))
-                    .find(|t| t.album == album && t.album_artist == artist)
-                    .map(|t| t.path);
+                    .find(|t| {
+                        if config.overrides.contains_key(&format!("track:{}", t.id)) {
+                            let shown = library::effective(t, config);
+                            shown.album == album && shown.album_artist == artist
+                        } else {
+                            t.album == album && t.album_artist == artist
+                        }
+                    })
+                    .map(|t| t.path.clone());
                 let online = config.online_art;
                 let (album, artist) = (album.to_string(), artist.to_string());
                 drop(core);
@@ -97,9 +131,15 @@ pub fn resolve(app: &tauri::AppHandle, route: &str, size: u32) -> Option<Respons
                     .tracks
                     .iter()
                     .filter(|t| t.cover)
-                    .map(|t| library::effective(t, config))
-                    .find(|t| t.artists.iter().any(|a| a == &name))
-                    .map(|t| t.path);
+                    .find(|t| {
+                        let edited = config.overrides.contains_key(&format!("track:{}", t.id)) || config.artist_credits.contains_key(&t.id);
+                        if edited {
+                            library::effective(t, config).artists.iter().any(|a| a == &name)
+                        } else {
+                            t.artists.iter().any(|a| a == &name)
+                        }
+                    })
+                    .map(|t| t.path.clone());
                 let online = config.online_art;
                 drop(core);
                 let source = match custom {
@@ -150,10 +190,7 @@ pub fn resolve(app: &tauri::AppHandle, route: &str, size: u32) -> Option<Respons
             file: Some(path),
         }),
         Source::Image(bytes) => {
-            let cache = state
-                .dir
-                .join("caratulas-v3")
-                .join(format!("{:016x}-{size}.jpg", art::fnv(&format!("{route}|{version}"))));
+            let cache = cache_path(&state.dir, route, &version, size);
             if let Ok(bytes) = std::fs::read(&cache) {
                 return Some(Response { bytes, mime: "image/jpeg", file: Some(cache) });
             }

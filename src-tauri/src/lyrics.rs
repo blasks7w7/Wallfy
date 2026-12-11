@@ -124,18 +124,31 @@ pub fn parse_lrc(text: &str, duration_ms: f64) -> Option<Lyrics> {
         }
         if stamps.is_empty() {
             if !raw.starts_with('[') {
-                plain.push(raw.to_string());
+                plain.push(singer_prefix(raw).0.to_string());
             }
             continue;
         }
-        let words = enhanced_words(rest);
+        // Lyrics exported from Apple-style TTML mark the singer: "v1:", "v2:", "bg:".
+        let (rest, singer) = singer_prefix(rest);
+        let mut words = enhanced_words(rest);
+        if let Some(first) = words.first_mut() {
+            first.text = singer_prefix(&first.text).0.to_string();
+        }
+        words.retain(|w| !w.text.is_empty());
         let text = if words.is_empty() {
             rest.trim().to_string()
         } else {
             words.iter().map(|w| w.text.as_str()).collect::<String>().trim().to_string()
         };
         for start in stamps {
-            timed.push(Line { start, end: 0.0, text: text.clone(), words: words.clone(), ..Default::default() });
+            timed.push(Line {
+                start,
+                end: 0.0,
+                text: text.clone(),
+                words: words.clone(),
+                background: singer == Some("bg"),
+                opposite: matches!(singer, Some(v) if v != "v1" && v != "bg"),
+            });
         }
     }
     if timed.is_empty() {
@@ -175,6 +188,18 @@ pub fn parse_lrc(text: &str, duration_ms: f64) -> Option<Lyrics> {
     timed.retain(|line| !line.text.is_empty());
     let word = timed.iter().any(|l| !l.words.is_empty());
     Some(Lyrics { timing: if word { "word" } else { "line" }.into(), lines: timed, ..Default::default() })
+}
+
+/// Split a leading singer marker ("v1:", "v2: ", "bg:") from a lyric line.
+fn singer_prefix(text: &str) -> (&str, Option<&str>) {
+    let trimmed = text.trim_start();
+    if let Some((tag, rest)) = trimmed.split_once(':') {
+        let tag_ok = tag == "bg" || (tag.len() >= 2 && tag.starts_with('v') && tag[1..].bytes().all(|b| b.is_ascii_digit()));
+        if tag_ok {
+            return (rest.trim_start(), Some(tag));
+        }
+    }
+    (text, None)
 }
 
 /// "<00:01.00>Hello <00:01.50>world" → timed words.
@@ -569,6 +594,11 @@ mod tests {
         assert_eq!(lyrics.lines[1].words.len(), 2);
         assert_eq!(lyrics.lines[1].words[0].end, 5_000.0);
         assert_eq!(lyrics.lines[1].text, "Uno dos");
+        let tagged = parse_lrc("[00:01.00]v1:Porque ya no\n[00:03.00]v2: Respuesta\n[00:05.00]bg:(coro)\n[00:06.00]Time: 3:00", 9_000.0).unwrap();
+        assert_eq!(tagged.lines[0].text, "Porque ya no");
+        assert!(!tagged.lines[0].opposite && tagged.lines[1].opposite && tagged.lines[2].background);
+        assert_eq!(tagged.lines[1].text, "Respuesta");
+        assert_eq!(tagged.lines[3].text, "Time: 3:00", "ordinary colons are kept");
         let plain = parse_lrc("Primera\nSegunda", 0.0).unwrap();
         assert_eq!(plain.timing, "static");
     }

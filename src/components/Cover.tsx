@@ -14,7 +14,8 @@ export function Cover({ src, seed, round = false, icon = "music", size = 300, cl
     <div class={`wf-cover${round ? " wf-cover-round" : ""} ${extra}`}
       style={showImage ? undefined : { background: `linear-gradient(135deg, hsl(${hue} 35% 30%), hsl(${(hue + 50) % 360} 40% 18%))` }}>
       {showImage
-        ? <img src={src} loading="lazy" decoding="async" alt="" draggable={false} onError={() => setFailed(src)} />
+        // `loading` must be set before `src`, or the image loads eagerly.
+        ? <img loading="lazy" decoding="async" alt="" draggable={false} src={src} onError={() => setFailed(src)} />
         : <span class="wf-cover-placeholder"><Icon name={icon} size={Math.max(16, Math.min(48, size / 5))} /></span>}
     </div>
   );

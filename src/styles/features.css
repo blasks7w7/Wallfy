@@ -328,3 +328,8 @@ body.wf-editing .wf-decoration { pointer-events: auto; outline: 1px dashed rgba(
 .wf-stat-list li > .wf-cover { width: 40px; }
 .wf-stat-rank { width: 20px; text-align: right; color: var(--wf-subtext); font-variant-numeric: tabular-nums; }
 .wf-stat-number { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ── Virtual card grid ──────────────────────────────── */
+.wf-grid.wf-grid-virtual { display: block; position: relative; }
+.wf-grid-row { position: absolute; left: 0; right: 0; top: 0; display: grid; gap: 8px; }
+.wf-grid-row .wf-card { overflow: hidden; }

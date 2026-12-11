@@ -96,7 +96,10 @@ h1, h2, h3 { margin: 0; }
 }
 .wf-topbar-actions { margin-left: auto; display: flex; gap: 4px; }
 .wf-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.wf-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 64px 24px 32px; outline: none; }
+/* The space under the floating top bar is a spacer, not padding: browsers disagree on
+   whether a sticky element's offset counts the scroller's padding. */
+.wf-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 0 24px 32px; outline: none; }
+.wf-scroll::before { content: ""; display: block; height: 64px; }
 
 .wf-search {
   display: flex; align-items: center; gap: 8px; flex: 0 1 420px;
@@ -177,6 +180,12 @@ h1, h2, h3 { margin: 0; }
   height: 36px; margin-bottom: 8px; color: var(--wf-subtext); font-size: 13px;
   border-bottom: 1px solid rgba(var(--wf-rgb-text), 0.1);
   position: sticky; top: 60px; z-index: 2; background: var(--wf-main);
+  /* Cover the rows scrolling underneath, edge to edge. */
+  margin-inline: -24px; padding-inline: 36px;
+}
+/* A solid band above the sticky header hides rows scrolling under the top bar. */
+.wf-track-head::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 64px; background: var(--wf-main); pointer-events: none;
 }
 .wf-track-head .wf-col-index { text-align: center; }
 .wf-sort { text-align: left; color: inherit; }
