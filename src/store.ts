@@ -55,7 +55,7 @@ export interface State {
   history: Route[];
   search: string;
   queue: string[];
-  panel: "queue" | "now" | null;
+  panel: "queue" | "now" | "audio" | null;
   toast: { text: string; error: boolean; id: number } | null;
   menu: { x: number; y: number; items: MenuItem[] } | null;
   prompt: Prompt | null;
@@ -63,7 +63,7 @@ export interface State {
   editing: boolean;
   selected: string | null;
   details: Details | null;
-  settingsTab: "general" | "library" | "lyrics" | "animations" | "themes" | "texts";
+  settingsTab: "general" | "library" | "audio" | "lyrics" | "animations" | "themes" | "texts";
   themes: ThemeInfo[];
   /** Tempo of the current track, for animations that follow the beat. */
   tempo: { id: string; bpm: number; offset: number; source: string } | null;

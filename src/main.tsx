@@ -8,6 +8,7 @@ import { Icon } from "./components/Icon";
 import { Overlays } from "./components/Overlays";
 import { PlayerBar } from "./components/PlayerBar";
 import { QueuePanel } from "./components/QueuePanel";
+import { AudioPanel } from "./components/AudioPanel";
 import { NowPlaying } from "./components/NowPlaying";
 import { Decorations, needsTempo } from "./components/Decorations";
 import { getPrefs } from "./prefs";
@@ -170,6 +171,7 @@ function App() {
       </main>
       {panel === "queue" && <QueuePanel />}
       {panel === "now" && <NowPlaying />}
+      {panel === "audio" && <AudioPanel />}
       <PlayerBar />
       <Decorations behind={false} />
       <Overlays />

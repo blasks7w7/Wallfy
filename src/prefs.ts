@@ -47,6 +47,8 @@ export const DEFAULT_PREFS = {
   beatsPerLoop: 4,
   // Panels.
   nowPlayingPanel: true,
+  /** User equalizer presets: name → dB per band. */
+  eqPresets: {} as Record<string, number[]>,
 };
 
 export type Prefs = typeof DEFAULT_PREFS;

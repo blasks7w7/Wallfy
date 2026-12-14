@@ -27,7 +27,8 @@ export function TrackList({ tracks, header, numbered = false, showAlbum = true, 
   useLanguage();
   const scroller = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState({ top: 0, height: 800, offset: 0 });
+  const head = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState({ top: 0, height: 800, offset: 0, stuck: false });
   const [selected, setSelected] = useState<string | null>(null);
   const current = useStore((s) => s.player.current);
   const paused = useStore((s) => s.player.paused || !s.player.playing);
@@ -37,11 +38,18 @@ export function TrackList({ tracks, header, numbered = false, showAlbum = true, 
 
   useEffect(() => {
     const element = scroller.current!;
-    const measure = () => setView({
-      top: element.scrollTop,
-      height: element.clientHeight,
-      offset: body.current ? body.current.offsetTop : 0,
-    });
+    const measure = () => {
+      const offset = body.current ? body.current.offsetTop : 0;
+      // The header is pinned once the rows' start reaches its sticky line. Themes may
+      // change its size or offset, so read them instead of assuming.
+      let stuck = false;
+      if (head.current) {
+        const style = getComputedStyle(head.current);
+        const natural = offset - head.current.offsetHeight - (parseFloat(style.marginBottom) || 0);
+        stuck = element.scrollTop + (parseFloat(style.top) || 0) >= natural - 0.5;
+      }
+      setView({ top: element.scrollTop, height: element.clientHeight, offset, stuck });
+    };
     measure();
     element.addEventListener("scroll", measure, { passive: true });
     const observer = new ResizeObserver(measure);
@@ -84,7 +92,7 @@ export function TrackList({ tracks, header, numbered = false, showAlbum = true, 
       {header}
       {tracks.length === 0 ? <div class="wf-empty">{empty}</div> : (
         <div class={`wf-tracklist main-trackList-trackList main-trackList-indexable${showAlbum ? "" : " wf-tracklist-no-album"}`} role="grid">
-          <div class="wf-track-head main-trackList-trackListHeader main-trackList-trackListHeaderRow" role="row">
+          <div ref={head} class={`wf-track-head main-trackList-trackListHeader main-trackList-trackListHeaderRow${view.stuck ? " wf-stuck" : ""}`} role="row">
             <span class="wf-col-index">#</span>
             {sortHeader(0, t("Título", "Title"), "wf-col-title")}
             {showAlbum && sortHeader(2, t("Álbum", "Album"), "wf-col-album")}

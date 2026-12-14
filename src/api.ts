@@ -66,7 +66,12 @@ export interface ConfigView {
   trusted_scripts: Record<string, string>;
   ui: unknown;
   bpm_overrides: Record<string, number>;
+  equalizer: Equalizer;
+  mix: Mix;
 }
+
+export interface Equalizer { enabled: boolean; preamp: number; bands: number[] }
+export interface Mix { crossfade: number; on_skip: boolean; keep_albums: boolean; beat_sync: boolean }
 
 export interface Init {
   config: ConfigView;
@@ -139,6 +144,7 @@ export const api = {
   setOverride: (key: string, title?: string, cover?: string, details?: TrackDetails) =>
     invoke<ConfigView>("set_override", { key, title, cover, details }),
   setUi: (ui: unknown) => invoke<ConfigView>("set_ui", { ui }),
+  setAudio: (equalizer: Equalizer | null, mix: Mix | null) => invoke<ConfigView>("set_audio", { equalizer, mix }),
   romanize: (lines: LyricLine[], asWritten: boolean) => invoke<(RomanizedLine | null)[]>("romanize", { lines, asWritten }),
   translate: (lines: string[], target: string) => invoke<string[]>("translate", { lines, target }),
   spectrum: (bands: number) => invoke<number[]>("spectrum", { bands }),

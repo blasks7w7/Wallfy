@@ -100,6 +100,7 @@ export function PlayerBar() {
   const liked = useStore((s) => !!s.player.current && !!s.config?.liked.includes(s.player.current));
   const panel = useStore((s) => s.panel);
   const lyricsOpen = useStore((s) => s.route.view === "lyrics");
+  const equalized = useStore((s) => !!s.config?.equalizer.enabled || (s.config?.mix.crossfade ?? 0) > 0);
   useStore((s) => s.config?.overrides);
   const moving = player.playing && !player.paused;
   const [volume, setVolume] = useState<number | null>(null);
@@ -188,6 +189,11 @@ export function PlayerBar() {
         <button class={`wf-icon-button${panel === "queue" ? " wf-active" : ""}`} data-wf-el="player.queue" title={t("Cola", "Queue")}
           onClick={() => setState((s) => ({ panel: s.panel === "queue" ? null : "queue" }))}>
           <Icon name="queue" size={19} />
+        </button>
+        <button class={`wf-icon-button${panel === "audio" ? " wf-active" : ""}${equalized ? " wf-eq-on" : ""}`} data-wf-el="player.audio"
+          title={t("Ecualizador y mezcla", "Equalizer and mixing")}
+          onClick={() => setState((s) => ({ panel: s.panel === "audio" ? null : "audio" }))}>
+          <Icon name="equalizer" size={19} />
         </button>
         <div class="wf-volume-group volume-bar" data-wf-el="player.volume"
           onWheel={(e) => { e.preventDefault(); setVol(shownVolume + (e.deltaY < 0 ? 0.05 : -0.05)); }}>

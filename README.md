@@ -14,6 +14,7 @@ Wallfy is a local music player for Linux and Windows. Version 2 is a full rewrit
 - **Edit anything** without touching your files: titles, artists, album, year, track number and covers of songs, albums, artists and playlists.
 - **Customize mode** (F2): move, resize, hide or re-icon any element, rename any text, add images and GIFs that loop in time with the song's BPM. Ctrl+Z undoes every change.
 - **Themes** in [Spicetify](https://spicetify.app) format (`color.ini`, `user.css`, `theme.js`). Wallfy uses Spotify's class names and color variables, so many Spicetify themes restyle it directly. Install from a GitHub link or a folder; a theme's code only runs after you allow it.
+- **Equalizer and mixing**: a 10-band equalizer with preamp, live response curve and presets (including your own); crossfade of up to 12 s that keeps continuous albums gapless and can follow the beat using the BPM.
 - **Visualizer** on the real audio spectrum, a now-playing panel, listening stats (time listened, top songs, artists and albums, history), media keys and desktop media controls, single instance, English and Spanish.
 
 ## Install

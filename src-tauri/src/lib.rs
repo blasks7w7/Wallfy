@@ -3,6 +3,7 @@ mod animation;
 pub mod art;
 pub mod config;
 mod covers;
+pub mod dsp;
 pub mod library;
 pub mod lyrics;
 mod lyric_tools;
@@ -23,7 +24,7 @@ use serde::Serialize;
 use std::{
     collections::{BTreeMap, HashMap},
     path::PathBuf,
-    sync::{atomic::AtomicBool, Arc, Mutex},
+    sync::{atomic::AtomicBool, Arc, LazyLock, Mutex},
 };
 use tauri::{Emitter, Manager, State};
 
@@ -103,6 +104,8 @@ pub struct ConfigView {
     trusted_scripts: BTreeMap<String, String>,
     ui: serde_json::Value,
     bpm_overrides: BTreeMap<String, f64>,
+    equalizer: dsp::Equalizer,
+    mix: player::Mix,
 }
 
 fn stamp(path: &Option<PathBuf>) -> Option<String> {
@@ -139,6 +142,8 @@ fn view(config: &Config) -> ConfigView {
         trusted_scripts: config.trusted_scripts.clone(),
         ui: config.ui.clone(),
         bpm_overrides: config.bpm_overrides.clone(),
+        equalizer: config.equalizer.clone(),
+        mix: config.mix.clone(),
     }
 }
 
@@ -628,22 +633,110 @@ async fn tempo(state: State<'_, App>, id: String) -> Result<TempoView> {
     let dir = state.dir.clone();
     tauri::async_runtime::spawn_blocking(move || {
         // Wallfy 1's cache (tempo-v2.json) uses the same keys and format.
-        let read = |name: &str| -> BTreeMap<String, tempo::Tempo> {
-            std::fs::read(dir.join(name)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
-        };
-        let mut cache = read("tempo-v3.json");
-        if let Some(found) = cache.get(&id).copied().or_else(|| read("tempo-v2.json").get(&id).copied()) {
+        if let Some(found) = cached_tempo(&dir, &id) {
             return Ok(TempoView { bpm: found.bpm, offset: found.offset, source: "detected" });
         }
         let found = tempo::detect(&track.path)?;
-        cache.insert(id, found);
-        if let Ok(bytes) = serde_json::to_vec(&cache) {
-            let _ = std::fs::write(dir.join("tempo-v3.json"), bytes);
-        }
+        store_tempo(&dir, id, found);
         Ok(TempoView { bpm: found.bpm, offset: found.offset, source: "detected" })
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Cached tempo estimates (Wallfy 2's cache, then Wallfy 1's).
+fn cached_tempo(dir: &std::path::Path, id: &str) -> Option<tempo::Tempo> {
+    let read = |name: &str| -> Option<tempo::Tempo> {
+        let bytes = std::fs::read(dir.join(name)).ok()?;
+        serde_json::from_slice::<BTreeMap<String, tempo::Tempo>>(&bytes).ok()?.get(id).copied()
+    };
+    read("tempo-v3.json").or_else(|| read("tempo-v2.json"))
+}
+
+static TEMPO_WRITE: Mutex<()> = Mutex::new(());
+
+fn store_tempo(dir: &std::path::Path, id: String, found: tempo::Tempo) {
+    let _guard = TEMPO_WRITE.lock().unwrap();
+    let path = dir.join("tempo-v3.json");
+    let mut cache: BTreeMap<String, tempo::Tempo> =
+        std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    cache.insert(id, found);
+    if let Ok(bytes) = serde_json::to_vec(&cache) {
+        let _ = std::fs::write(path, bytes);
+    }
+}
+
+fn album_artist(track: &Track) -> &str {
+    if track.album_artist.is_empty() { &track.artist } else { &track.album_artist }
+}
+
+/// Facts the audio engine needs to mix `current` into `next`. Never blocks on tempo
+/// detection: a missing estimate starts one in the background for the next call.
+fn plan_transition(handle: &tauri::AppHandle, current: &std::path::Path, next: &std::path::Path, beats: bool) -> player::Transition {
+    static DETECTING: LazyLock<Mutex<std::collections::HashSet<String>>> = LazyLock::new(Default::default);
+    let Some(state) = handle.try_state::<App>() else { return Default::default() };
+    let (a, b, manual) = {
+        let core = state.core.lock().unwrap();
+        let a = core.shown_track(&key(current));
+        let b = core.shown_track(&key(next));
+        let manual = |t: &Option<Track>| t.as_ref().and_then(|t| core.config.bpm_overrides.get(&t.id).copied().or(t.bpm));
+        let manual = (manual(&a), manual(&b));
+        (a, b, manual)
+    };
+    let (Some(a), Some(b)) = (a, b) else { return Default::default() };
+    let same_album = !a.album.is_empty()
+        && a.album == b.album
+        && album_artist(&a) == album_artist(&b);
+    let continuous = same_album
+        && ((a.disc == b.disc && b.number == a.number + 1) || (b.disc == a.disc + 1 && b.number <= 1));
+    let mut transition = player::Transition { continuous, ..Default::default() };
+    if !beats {
+        return transition;
+    }
+    let beat = |track: &Track, manual: Option<f64>| -> Option<player::Beat> {
+        let found = cached_tempo(&state.dir, &track.id);
+        match (manual, found) {
+            // A manual or tagged BPM wins; the detected phase still helps if it agrees.
+            (Some(bpm), found) => Some(player::Beat {
+                bpm,
+                offset: found.filter(|f| (f.bpm - bpm).abs() < 1.0).map(|f| f.offset),
+            }),
+            (None, Some(found)) if found.bpm > 0.0 => Some(player::Beat { bpm: found.bpm, offset: Some(found.offset) }),
+            _ => {
+                if DETECTING.lock().unwrap().insert(track.id.clone()) {
+                    let (dir, id, path) = (state.dir.clone(), track.id.clone(), track.path.clone());
+                    std::thread::spawn(move || {
+                        if let Ok(found) = tempo::detect(&path) {
+                            store_tempo(&dir, id.clone(), found);
+                        }
+                        DETECTING.lock().unwrap().remove(&id);
+                    });
+                }
+                None
+            }
+        }
+    };
+    transition.outgoing = beat(&a, manual.0);
+    transition.incoming = beat(&b, manual.1);
+    transition
+}
+
+/// Equalizer and mixing settings. Either part may be omitted.
+#[tauri::command]
+fn set_audio(state: State<'_, App>, equalizer: Option<dsp::Equalizer>, mix: Option<player::Mix>) -> ConfigView {
+    let mut core = state.core.lock().unwrap();
+    if let Some(equalizer) = equalizer {
+        let equalizer = equalizer.sanitized();
+        dsp::set_equalizer(equalizer.clone());
+        core.config.equalizer = equalizer;
+    }
+    if let Some(mix) = mix {
+        let mix = mix.sanitized();
+        state.player.send(Command::Mix(mix.clone()));
+        core.config.mix = mix;
+    }
+    state.save(&mut core);
+    view(&core.config)
 }
 
 #[tauri::command]
@@ -916,7 +1009,11 @@ pub fn run() {
                 ),
             };
             let handle = app.handle().clone();
-            let player = player::spawn(config.volume, move |update| {
+            dsp::set_equalizer(config.equalizer.clone());
+            let planner_handle = app.handle().clone();
+            let planner: player::Planner =
+                Box::new(move |current, next, beats| plan_transition(&planner_handle, current, next, beats));
+            let player = player::spawn(config.volume, config.mix.clone(), planner, move |update| {
                 let Some(state) = handle.try_state::<App>() else { return };
                 match update {
                     Update::State(snapshot) => {
@@ -991,7 +1088,7 @@ pub fn run() {
             init, tracks, set_folder, rescan, open_files, play, control, shuffle, enqueue, queue_move, queue,
             like, playlist, preference, import_image, set_override, set_design, lyrics, lyric_providers,
             theme_list, theme_install, theme_remove, theme_trust, set_ui, romanize, translate, spectrum, tempo,
-            set_bpm, sprite, stats
+            set_bpm, sprite, stats, set_audio
         ])
         .run(tauri::generate_context!())
         .expect("error while running Wallfy");

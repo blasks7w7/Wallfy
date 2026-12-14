@@ -68,6 +68,8 @@ pub struct Config {
     pub ui: serde_json::Value,
     /// Track key → manual BPM.
     pub bpm_overrides: BTreeMap<String, f64>,
+    pub equalizer: crate::dsp::Equalizer,
+    pub mix: crate::player::Mix,
 }
 
 impl Default for Config {
@@ -96,6 +98,8 @@ impl Default for Config {
             trusted_scripts: BTreeMap::new(),
             ui: serde_json::Value::Object(Default::default()),
             bpm_overrides: BTreeMap::new(),
+            equalizer: Default::default(),
+            mix: Default::default(),
         }
     }
 }

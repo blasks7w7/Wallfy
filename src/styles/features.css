@@ -333,3 +333,30 @@ body.wf-editing .wf-decoration { pointer-events: auto; outline: 1px dashed rgba(
 .wf-grid.wf-grid-virtual { display: block; position: relative; }
 .wf-grid-row { position: absolute; left: 0; right: 0; top: 0; display: grid; gap: 8px; }
 .wf-grid-row .wf-card { overflow: hidden; }
+
+/* ── Equalizer and mixing ───────────────────────────── */
+.wf-eq { display: flex; flex-direction: column; gap: 12px; padding: 4px 8px 8px; }
+.wf-eq-switch { padding: 0; font-weight: 700; }
+.wf-eq-curve { width: 100%; height: 90px; display: block; border-radius: var(--wf-radius); background: rgba(var(--wf-rgb-text), 0.04); }
+.wf-eq-zero { stroke: rgba(var(--wf-rgb-text), 0.15); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.wf-eq-line { fill: none; stroke: var(--wf-button); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.wf-eq-area { fill: rgba(var(--wf-rgb-button), 0.16); }
+.wf-eq-bands { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 2px; }
+.wf-eq-band { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.wf-eq-value, .wf-eq-hz { font-size: 11px; color: var(--wf-subtext); font-variant-numeric: tabular-nums; }
+.wf-eq-slider {
+  writing-mode: vertical-lr; direction: rtl; -webkit-appearance: slider-vertical;
+  width: 22px; height: 140px; margin: 0; accent-color: var(--wf-button); cursor: pointer;
+}
+.wf-eq-off .wf-eq-band, .wf-eq-off .wf-eq-preamp, .wf-eq-off .wf-eq-curve { opacity: 0.45; }
+.wf-eq-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.wf-eq-presets .wf-chip { padding: 5px 12px; font-size: 12.5px; }
+.wf-eq-custom { display: inline-flex; align-items: center; gap: 6px; padding-right: 6px !important; }
+.wf-eq-custom button { color: inherit; font: inherit; }
+.wf-eq-remove { display: inline-flex; opacity: 0.6; }
+.wf-eq-remove:hover { opacity: 1; }
+.wf-mix { display: flex; flex-direction: column; gap: 6px; padding: 0 8px 8px; }
+.wf-mix-off .wf-toggle-row { opacity: 0.5; }
+.wf-icon-button.wf-eq-on:not(.wf-active) { color: var(--wf-button); }
+.wf-settings .wf-eq-bands { max-width: 560px; }
+.wf-settings .wf-eq-curve { max-width: 560px; }

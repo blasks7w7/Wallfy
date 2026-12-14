@@ -183,8 +183,9 @@ h1, h2, h3 { margin: 0; }
   /* Cover the rows scrolling underneath, edge to edge. */
   margin-inline: -24px; padding-inline: 36px;
 }
-/* A solid band above the sticky header hides rows scrolling under the top bar. */
-.wf-track-head::before {
+/* Once pinned, a solid band above the header hides rows scrolling under the top bar.
+   Only then: before that it would cover the page header (play button, title). */
+.wf-track-head.wf-stuck::before {
   content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 64px; background: var(--wf-main); pointer-events: none;
 }
 .wf-track-head .wf-col-index { text-align: center; }

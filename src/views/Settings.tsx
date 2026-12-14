@@ -12,6 +12,7 @@ import { Visualizer } from "../components/Visualizer";
 import { chooseDecoration } from "../components/EditMode";
 import { DEFAULT_PREFS, setPrefs, usePrefs, type Prefs } from "../prefs";
 import { chooseFolder } from "./Views";
+import { EqualizerControls, MixControls } from "../components/AudioPanel";
 
 const fail = (error: unknown) => notify(String(error), true);
 
@@ -453,6 +454,7 @@ function Texts() {
 const TABS: { id: State["settingsTab"]; es: string; en: string }[] = [
   { id: "general", es: "General", en: "General" },
   { id: "library", es: "Biblioteca", en: "Library" },
+  { id: "audio", es: "Audio", en: "Audio" },
   { id: "lyrics", es: "Letras", en: "Lyrics" },
   { id: "animations", es: "Animaciones", en: "Animations" },
   { id: "themes", es: "Temas", en: "Themes" },
@@ -476,6 +478,12 @@ export function Settings() {
         </div>
         {tab === "general" && <General />}
         {tab === "library" && <Library />}
+        {tab === "audio" && (
+          <>
+            <section><h2>{t("Ecualizador", "Equalizer")}</h2><EqualizerControls /></section>
+            <section><h2>{t("Mezcla de pistas", "Track mixing")}</h2><MixControls /></section>
+          </>
+        )}
         {tab === "lyrics" && <><LyricsSettings /><LyricsDisplay /></>}
         {tab === "animations" && <Animations />}
         {tab === "themes" && <Themes />}

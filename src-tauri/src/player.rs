@@ -3,11 +3,12 @@
 //! playback, and the next track is preloaded for gapless transitions.
 use crate::queue::{Queue, Repeat};
 use rodio::{decoder::DecoderError, source::SeekError, Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
+    f64::consts::FRAC_PI_2,
     fs::File,
     io::BufReader,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc, Arc,
@@ -17,6 +18,55 @@ use std::{
 
 /// Start preloading this many seconds before the current track ends.
 const PRELOAD_SECONDS: f64 = 8.0;
+/// Longest fade used when the user skips with crossfade on.
+const SKIP_FADE_SECONDS: f64 = 3.0;
+/// Plan the next transition this long before the track ends (gives tempo detection time).
+const PLAN_SECONDS: f64 = 30.0;
+
+/// How consecutive tracks are mixed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Mix {
+    /// Crossfade length in seconds; 0 keeps gapless playback.
+    pub crossfade: f64,
+    /// Also fade when skipping or picking another track.
+    pub on_skip: bool,
+    /// Consecutive tracks of the same album stay gapless.
+    pub keep_albums: bool,
+    /// Snap the fade to whole bars and start the next track on its first beat.
+    pub beat_sync: bool,
+}
+
+impl Default for Mix {
+    fn default() -> Self {
+        Self { crossfade: 0.0, on_skip: false, keep_albums: true, beat_sync: false }
+    }
+}
+
+impl Mix {
+    pub fn sanitized(mut self) -> Self {
+        self.crossfade = if self.crossfade.is_finite() { self.crossfade.clamp(0.0, 12.0) } else { 0.0 };
+        self
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Beat {
+    pub bpm: f64,
+    /// Seconds from the start to the first beat, when known.
+    pub offset: Option<f64>,
+}
+
+/// What the library knows about a pair of consecutive tracks.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Transition {
+    /// The tracks belong together (same album, consecutive numbers).
+    pub continuous: bool,
+    pub outgoing: Option<Beat>,
+    pub incoming: Option<Beat>,
+}
+
+pub type Planner = Box<dyn Fn(&Path, &Path, bool) -> Transition + Send>;
 
 pub enum Command {
     Play(PathBuf, Vec<PathBuf>),
@@ -38,6 +88,7 @@ pub enum Command {
     Reorder(usize, usize),
     PlayQueued(usize),
     Queue(mpsc::Sender<Vec<PathBuf>>),
+    Mix(Mix),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -83,7 +134,7 @@ impl Handle {
     }
 }
 
-pub fn spawn(volume: f64, report: impl Fn(Update) + Send + 'static) -> Handle {
+pub fn spawn(volume: f64, mix: Mix, planner: Planner, report: impl Fn(Update) + Send + 'static) -> Handle {
     let (tx, rx) = mpsc::channel();
     std::thread::Builder::new()
         .name("wallfy-audio".into())
@@ -101,6 +152,10 @@ pub fn spawn(volume: f64, report: impl Fn(Update) + Send + 'static) -> Handle {
                 last: Snapshot::default(),
                 last_sent: Instant::now(),
                 report: Box::new(report),
+                mix: mix.sanitized(),
+                planner,
+                plan: None,
+                crossfade: None,
             };
             loop {
                 match rx.recv_timeout(Duration::from_millis(20)) {
@@ -126,6 +181,21 @@ struct Preload {
     cancel: Arc<AtomicBool>,
 }
 
+/// The previous track fading out under the current one.
+struct Crossfade {
+    old: Option<Player>,
+    /// Position of the new player when the fade began.
+    start: f64,
+    length: f64,
+}
+
+struct Plan {
+    current: PathBuf,
+    next: PathBuf,
+    transition: Transition,
+    made: Instant,
+}
+
 struct Engine {
     device: Option<MixerDeviceSink>,
     player: Option<Player>,
@@ -140,6 +210,10 @@ struct Engine {
     last: Snapshot,
     last_sent: Instant,
     report: Box<dyn Fn(Update) + Send>,
+    mix: Mix,
+    planner: Planner,
+    plan: Option<Plan>,
+    crossfade: Option<Crossfade>,
 }
 
 type AnySource = Box<dyn Source + Send>;
@@ -151,7 +225,7 @@ fn decode(path: &PathBuf) -> Result<(AnySource, f64), String> {
         let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
         Box::new(Decoder::<BufReader<File>>::try_from(file).map_err(|e: DecoderError| format!("{}: {e}", path.display()))?)
     };
-    let decoder: AnySource = Box::new(crate::spectrum::Tap::new(decoder));
+    let decoder: AnySource = Box::new(crate::spectrum::Tap::new(crate::dsp::Equalized::new(decoder)));
     let duration = decoder
         .total_duration()
         .map(|d| d.as_secs_f64())
@@ -187,13 +261,14 @@ impl Engine {
         self.preload_failed = None;
     }
 
-    /// Start `path` from the beginning (or `offset`) on a fresh player.
-    fn start(&mut self, path: PathBuf, offset: f64) {
+    /// Start `path` from the beginning (or `offset`) on a fresh player. `manual` marks a
+    /// user's choice, which crossfades when "fade on skip" is on.
+    fn start(&mut self, path: PathBuf, offset: f64, manual: bool) {
         let mut candidate = Some(path);
         // Skip unreadable files instead of stopping, but never loop forever.
         for _ in 0..64 {
             let Some(path) = candidate.take() else { break };
-            match self.load(&path, offset) {
+            match self.load(&path, offset, manual) {
                 Ok(()) => {
                     (self.report)(Update::TrackStarted(path));
                     return;
@@ -208,24 +283,149 @@ impl Engine {
             }
         }
         self.player = None;
+        self.crossfade = None;
         self.loaded = 0;
     }
 
-    fn load(&mut self, path: &PathBuf, offset: f64) -> Result<(), String> {
-        let (mut decoder, duration) = decode(path)?;
-        if offset > 0.0 {
-            let _ = decoder.try_seek(Duration::from_secs_f64(offset));
-        }
+    fn load(&mut self, path: &PathBuf, offset: f64, manual: bool) -> Result<(), String> {
+        let (decoder, duration) = decode(path)?;
         let volume = gain(self.volume);
         let player = Player::connect_new(self.device()?.mixer());
-        player.set_volume(volume);
+        let fade = (manual && self.mix.on_skip && self.mix.crossfade > 0.0)
+            .then(|| self.mix.crossfade.min(SKIP_FADE_SECONDS));
+        let fading_out = self.player.take().filter(|old| fade.is_some() && !old.is_paused() && !old.empty());
+        player.set_volume(if fading_out.is_some() { 0.0 } else { volume });
         player.append(decoder);
+        if offset > 0.0 {
+            // Seek through the player so its position starts at `offset`.
+            let _ = player.try_seek(Duration::from_secs_f64(offset));
+        }
+        // A preload queued behind the old track must not play while it fades.
+        self.cancel_preload();
+        self.crossfade = fading_out.map(|old| Crossfade { old: Some(old), start: offset, length: fade.unwrap() });
         self.player = Some(player); // Dropping the old player stops it.
         self.loaded = 1;
         self.duration = duration;
-        self.preload = None;
         self.preload_failed = None;
+        self.plan = None;
         Ok(())
+    }
+
+    fn cancel_preload(&mut self) {
+        if let Some(preload) = self.preload.take() {
+            preload.cancel.store(true, Ordering::SeqCst);
+        }
+    }
+
+    /// Every player that is audible: the current one and a track fading out.
+    fn players(&self) -> impl Iterator<Item = &Player> {
+        self.player.iter().chain(self.crossfade.iter().filter_map(|f| f.old.as_ref()))
+    }
+
+    fn finish_crossfade(&mut self) {
+        if self.crossfade.take().is_some() {
+            if let Some(player) = &self.player {
+                player.set_volume(gain(self.volume));
+            }
+        }
+    }
+
+    /// Equal-power fade, driven by the new track's position so pausing freezes it.
+    fn update_crossfade(&mut self) {
+        if self.crossfade.is_none() {
+            return;
+        }
+        let Some(player) = &self.player else {
+            self.crossfade = None;
+            return;
+        };
+        let fade = self.crossfade.as_mut().unwrap();
+        let progress = ((player.get_pos().as_secs_f64() - fade.start) / fade.length.max(0.01)).clamp(0.0, 1.0);
+        let volume = gain(self.volume);
+        let angle = progress * FRAC_PI_2;
+        player.set_volume(volume * angle.sin() as f32);
+        if fade.old.as_ref().is_some_and(|old| old.empty()) {
+            fade.old = None;
+        }
+        if let Some(old) = &fade.old {
+            old.set_volume(volume * angle.cos() as f32);
+        }
+        if progress >= 1.0 {
+            player.set_volume(volume);
+            self.crossfade = None;
+        }
+    }
+
+    /// Library facts about the current → next pair, cached; refreshed while a
+    /// beat-synced fade still waits for tempo detection.
+    fn transition(&mut self, next: &Path) -> Transition {
+        let Some(current) = self.queue.current.clone() else { return Transition::default() };
+        let fresh = self.plan.as_ref().is_some_and(|plan| {
+            plan.current == current
+                && plan.next == next
+                && (!self.mix.beat_sync
+                    || (plan.transition.outgoing.is_some() && plan.transition.incoming.is_some())
+                    || plan.made.elapsed() < Duration::from_secs(2))
+        });
+        if !fresh {
+            let transition = (self.planner)(&current, next, self.mix.beat_sync);
+            self.plan = Some(Plan { current, next: next.to_path_buf(), transition, made: Instant::now() });
+        }
+        self.plan.as_ref().unwrap().transition
+    }
+
+    /// When to start fading (track position), for how long, and where the next track enters.
+    fn schedule(&self, transition: &Transition) -> (f64, f64, f64) {
+        let limit = self.duration / 3.0;
+        let mut length = self.mix.crossfade.min(limit);
+        let mut start = self.duration - length;
+        let mut entry = 0.0;
+        if self.mix.beat_sync {
+            if let Some(beat) = transition.outgoing.filter(|b| (40.0..=250.0).contains(&b.bpm)) {
+                let period = 60.0 / beat.bpm;
+                let bar = period * 4.0;
+                let unit = if length >= bar { bar } else { period };
+                length = ((length / unit).round().max(1.0) * unit).min(limit);
+                start = self.duration - length;
+                if let Some(offset) = beat.offset {
+                    // Begin on a beat of the outgoing track.
+                    start = offset + ((start - offset) / period).floor() * period;
+                }
+            }
+            // Enter on the next track's first beat, skipping a short silent intro.
+            if let Some(offset) = transition.incoming.and_then(|b| b.offset).filter(|&o| o > 0.05 && o < 4.0) {
+                entry = offset;
+            }
+        }
+        (start.max(0.0), length, entry)
+    }
+
+    fn begin_crossfade(&mut self, next: PathBuf, length: f64, entry: f64) {
+        let (decoder, duration) = match decode(&next) {
+            Ok(found) => found,
+            Err(_) => {
+                // Let the natural end skip it with an error message.
+                self.preload_failed = Some(next);
+                return;
+            }
+        };
+        let Ok(device) = self.device() else { return };
+        let player = Player::connect_new(device.mixer());
+        player.set_volume(0.0);
+        player.append(decoder);
+        if entry > 0.0 {
+            let _ = player.try_seek(Duration::from_secs_f64(entry));
+        }
+        self.cancel_preload();
+        let old = self.player.replace(player);
+        self.crossfade = Some(Crossfade { old, start: entry, length });
+        self.queue.commit_natural();
+        self.queue_version += 1;
+        self.duration = duration;
+        self.loaded = 1;
+        self.preload_failed = None;
+        self.plan = None;
+        (self.report)(Update::TrackStarted(next));
     }
 
     fn position(&self) -> f64 {
@@ -236,6 +436,7 @@ impl Engine {
     }
 
     fn seek(&mut self, seconds: f64) {
+        self.finish_crossfade();
         let seconds = if self.duration > 0.0 {
             seconds.clamp(0.0, (self.duration - 0.05).max(0.0))
         } else {
@@ -243,7 +444,7 @@ impl Engine {
         };
         let Some(player) = &self.player else {
             if let Some(path) = self.queue.current.clone() {
-                self.start(path, seconds);
+                self.start(path, seconds, false);
                 self.pause();
             }
             return;
@@ -255,7 +456,7 @@ impl Engine {
             }
             let paused = player.is_paused();
             if let Some(path) = self.queue.current.clone() {
-                self.start(path, seconds);
+                self.start(path, seconds, false);
                 if paused {
                     self.pause();
                 }
@@ -266,8 +467,23 @@ impl Engine {
     }
 
     fn pause(&mut self) {
-        if let Some(player) = &self.player {
+        for player in self.players() {
             player.pause();
+        }
+    }
+
+    fn resume(&mut self) {
+        match &self.player {
+            Some(_) => {
+                for player in self.players() {
+                    player.play();
+                }
+            }
+            None => {
+                if let Some(path) = self.queue.current.clone() {
+                    self.start(path, 0.0, false);
+                }
+            }
         }
     }
 
@@ -276,43 +492,34 @@ impl Engine {
             Command::Play(path, pool) => {
                 self.queue.start(path.clone(), pool);
                 self.queue_version += 1;
-                self.start(path, 0.0);
+                self.start(path, 0.0, true);
             }
             Command::Open(paths) => {
                 if let Some(first) = self.queue.open(paths) {
                     self.queue_version += 1;
-                    self.start(first, 0.0);
+                    self.start(first, 0.0, true);
                 }
             }
             Command::Toggle => match &self.player {
-                Some(player) if player.is_paused() => player.play(),
-                Some(player) => player.pause(),
-                None => {
-                    if let Some(path) = self.queue.current.clone() {
-                        self.start(path, 0.0);
-                    }
-                }
+                Some(player) if player.is_paused() => self.resume(),
+                Some(_) => self.pause(),
+                None => self.resume(),
             },
-            Command::Resume => match &self.player {
-                Some(player) => player.play(),
-                None => {
-                    if let Some(path) = self.queue.current.clone() {
-                        self.start(path, 0.0);
-                    }
-                }
-            },
+            Command::Resume => self.resume(),
             Command::Pause => self.pause(),
             Command::Stop => {
                 self.player = None;
+                self.crossfade = None;
                 self.loaded = 0;
                 self.preload = None;
             }
             Command::Next => {
                 self.queue_version += 1;
                 match self.queue.skip() {
-                    Some(path) => self.start(path, 0.0),
+                    Some(path) => self.start(path, 0.0, true),
                     None => {
                         self.player = None;
+                        self.crossfade = None;
                         self.loaded = 0;
                     }
                 }
@@ -322,7 +529,7 @@ impl Engine {
                     self.seek(0.0);
                 } else if let Some(path) = self.queue.previous() {
                     self.queue_version += 1;
-                    self.start(path, 0.0);
+                    self.start(path, 0.0, true);
                 } else {
                     self.seek(0.0);
                 }
@@ -331,7 +538,9 @@ impl Engine {
             Command::SeekBy(delta) => self.seek(self.position() + delta),
             Command::Volume(volume) => {
                 self.volume = volume.clamp(0.0, 1.0);
-                if let Some(player) = &self.player {
+                if self.crossfade.is_some() {
+                    self.update_crossfade();
+                } else if let Some(player) = &self.player {
                     player.set_volume(gain(self.volume));
                 }
             }
@@ -370,16 +579,24 @@ impl Engine {
             Command::PlayQueued(index) => {
                 if let Some(path) = self.queue.take_queued(index) {
                     self.queue_version += 1;
-                    self.start(path, 0.0);
+                    self.start(path, 0.0, true);
                 }
             }
             Command::Queue(reply) => {
                 let _ = reply.send(self.queue.upcoming.iter().cloned().collect());
             }
+            Command::Mix(mix) => {
+                self.mix = mix.sanitized();
+                self.plan = None;
+                if self.mix.crossfade == 0.0 {
+                    self.finish_crossfade();
+                }
+            }
         }
     }
 
     fn tick(&mut self) {
+        self.update_crossfade();
         let Some(player) = &self.player else { return };
         let remaining = player.len();
         if remaining < self.loaded {
@@ -397,7 +614,7 @@ impl Engine {
                 match self.queue.commit_natural() {
                     Some(path) => {
                         self.queue_version += 1;
-                        self.start(path, 0.0);
+                        self.start(path, 0.0, false);
                     }
                     None => {
                         self.player = None;
@@ -408,6 +625,23 @@ impl Engine {
             } else {
                 // A cancelled preload is finishing; wait for it to end.
                 self.loaded = remaining;
+            }
+        }
+        if self.mix.crossfade > 0.0 && self.loaded == 1 && self.preload.is_none() && self.duration > 0.0 {
+            let position = self.position();
+            if position >= self.duration - PLAN_SECONDS.max(self.mix.crossfade + 1.0) {
+                if let Some(next) = self.queue.natural_next().filter(|n| self.preload_failed.as_ref() != Some(n)) {
+                    let transition = self.transition(&next);
+                    if !(self.mix.keep_albums && transition.continuous) {
+                        let (start, length, entry) = self.schedule(&transition);
+                        let paused = self.player.as_ref().is_some_and(|p| p.is_paused());
+                        if position >= start && !paused {
+                            self.begin_crossfade(next, length, entry);
+                        }
+                        // Crossfaded transitions never use the gapless preload.
+                        return;
+                    }
+                }
             }
         }
         let should_preload = self.loaded == 1
